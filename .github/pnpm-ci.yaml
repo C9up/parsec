@@ -20,4 +20,7 @@ autoInstallPeers: false
 
 # Dependencies allowed to run an install script; pnpm refuses the install
 # when any other one has a script, so a new one is a decision, not a default.
-allowBuilds: {}
+allowBuilds:
+  # Pulled in by the OTLP exporters (devDependencies). Its postinstall only
+  # warns about a dependent's version scheme; nothing needs it.
+  protobufjs: false
