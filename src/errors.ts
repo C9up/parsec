@@ -1,6 +1,7 @@
 /**
- * Parsec errors, one per code. No upstream package exists, so every code
- * carries the `E_PARSEC_` namespace.
+ * Parsec errors, one per code. Every code carries the package's own
+ * `E_PARSEC_` namespace, the OpenTelemetry bootstrap's included: its two
+ * config errors keep the upstream messages under our names.
  */
 import { createError } from "@c9up/flare";
 
@@ -98,4 +99,31 @@ export const E_PARSEC_INVALID_BINDING = createError(
 export const E_PARSEC_INVALID_CONFIG = createError(
 	"[parsec] config/metrics.ts must export defineConfig({ default, exporters }).",
 	"E_PARSEC_INVALID_CONFIG",
+);
+
+/**
+ * `config/otel.js` could not be imported by the OpenTelemetry init entry: the
+ * file is missing or does not load. The import error is the `cause`.
+ */
+export const E_PARSEC_OTEL_CONFIG = createError<[string]>(
+	'Parsec: failed to load the OpenTelemetry config at "%s". Make sure the file exists and has no syntax errors.',
+	"E_PARSEC_OTEL_CONFIG",
+);
+
+/** `config/otel.js` loaded but exports no configuration object. */
+export const E_PARSEC_OTEL_CONFIG_INVALID = createError<[string]>(
+	'Parsec: the OpenTelemetry config at "%s" must export a configuration object.',
+	"E_PARSEC_OTEL_CONFIG_INVALID",
+);
+
+/**
+ * An OpenTelemetry package the bootstrap needs is not installed.
+ *
+ * The SDK packages are optional peers: an application that only uses the
+ * Prometheus driver must not carry them. The one that starts the SDK installs
+ * them, and this names the missing one instead of a bare module error.
+ */
+export const E_PARSEC_OTEL_MISSING_PEER = createError<[string]>(
+	'Parsec: the OpenTelemetry bootstrap needs "%s". Install it next to @c9up/parsec.',
+	"E_PARSEC_OTEL_MISSING_PEER",
 );

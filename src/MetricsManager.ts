@@ -46,7 +46,7 @@ export const drivers = {
 	},
 	/**
 	 * Pushed through an OpenTelemetry meter the application already owns.
-	 * Parsec never imports `@opentelemetry/api` — pass your own meter.
+	 * The driver never imports `@opentelemetry/api`: pass your own meter.
 	 */
 	otel(options: OtelDriverOptions): DriverFactory {
 		return () => new OtelDriver(options);

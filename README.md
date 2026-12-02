@@ -141,9 +141,40 @@ import { metrics as otel } from "@opentelemetry/api"
 drivers.otel({ meter: otel.getMeter("my-app") })
 ```
 
-Parsec never imports `@opentelemetry/api` — pass your own meter, already
+The driver never imports `@opentelemetry/api` — pass your own meter, already
 configured with whatever exporter and resource attributes you have set up. An
-application that only wants a scrape endpoint installs nothing extra.
+application that only wants a scrape endpoint installs nothing extra: the
+OpenTelemetry packages are optional peers.
+
+## OpenTelemetry tracing
+
+`@c9up/parsec/otel` also starts the OpenTelemetry SDK and traces each HTTP
+request:
+
+```ts
+// config/otel.ts
+import { defineConfig, destinations } from "@c9up/parsec/otel"
+
+export default defineConfig({
+  serviceName: "my-app",
+  destinations: {
+    collector: destinations.otlp({ endpoint: "http://collector:4318" }),
+  },
+})
+
+// otel.ts, imported on the first line of bin/server.ts
+import { init } from "@c9up/parsec/otel/init"
+await init(import.meta.dirname)
+```
+
+Register `@c9up/parsec/otel/provider` and put
+`@c9up/parsec/otel/middleware` first in the server middleware. Each request
+gets a SERVER span named after its route, with the status and the user; a
+reported 5xx error marks it as failed. `record()`, `setUser()`,
+`injectTraceContext()`, `extractTraceContext()` and the `@span` decorator
+cover the rest. `OTEL_SDK_DISABLED=true` turns everything off. OTLP headers
+(credentials) are never logged. Instrumentations are not bundled: list the
+ones you want in `instrumentations`.
 
 ## Health checks, for free
 

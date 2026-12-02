@@ -16,4 +16,28 @@ describe("errors", () => {
 			expect(ErrorClass.code).toBe(name);
 		}
 	});
+
+	it("name the OpenTelemetry config path and the missing peer", () => {
+		const cause = new Error("ENOENT");
+		const config = new errors.E_PARSEC_OTEL_CONFIG(["/app/config/otel.js"], {
+			cause,
+		});
+		expect(config).toMatchObject({
+			code: "E_PARSEC_OTEL_CONFIG",
+			status: 500,
+			cause,
+		});
+		expect(config.message).toContain('"/app/config/otel.js"');
+		expect(
+			new errors.E_PARSEC_OTEL_CONFIG_INVALID(["/app/config/otel.js"]).message,
+		).toBe(
+			'Parsec: the OpenTelemetry config at "/app/config/otel.js" must export a configuration object.',
+		);
+		expect(
+			new errors.E_PARSEC_OTEL_MISSING_PEER(["@opentelemetry/sdk-node"])
+				.message,
+		).toBe(
+			'Parsec: the OpenTelemetry bootstrap needs "@opentelemetry/sdk-node". Install it next to @c9up/parsec.',
+		);
+	});
 });

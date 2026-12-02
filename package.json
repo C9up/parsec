@@ -36,8 +36,20 @@
       "import": "./src/drivers/PrometheusDriver.ts"
     },
     "./otel": {
-      "types": "./src/drivers/OtelDriver.ts",
-      "import": "./src/drivers/OtelDriver.ts"
+      "types": "./src/otel/main.ts",
+      "import": "./src/otel/main.ts"
+    },
+    "./otel/init": {
+      "types": "./src/otel/init.ts",
+      "import": "./src/otel/init.ts"
+    },
+    "./otel/provider": {
+      "types": "./src/otel/OtelProvider.ts",
+      "import": "./src/otel/OtelProvider.ts"
+    },
+    "./otel/middleware": {
+      "types": "./src/otel/OtelMiddleware.ts",
+      "import": "./src/otel/OtelMiddleware.ts"
     },
     "./endpoint": {
       "types": "./src/endpoint.ts",
@@ -57,13 +69,53 @@
   },
   "peerDependencies": {
     "@c9up/ream": "^0.2.29",
-    "@opentelemetry/api": "^1.9.0"
+    "@opentelemetry/api": "^1.9.0",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.301.2",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.301.2",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
+    "@opentelemetry/instrumentation": "^0.301.2",
+    "@opentelemetry/resources": "^3.1.1",
+    "@opentelemetry/sdk-logs": "^3.1.1",
+    "@opentelemetry/sdk-metrics": "^3.1.1",
+    "@opentelemetry/sdk-node": "^0.301.2",
+    "@opentelemetry/sdk-trace": "^3.1.1",
+    "import-in-the-middle": "^3.7.0"
   },
   "peerDependenciesMeta": {
     "@c9up/ream": {
       "optional": true
     },
     "@opentelemetry/api": {
+      "optional": true
+    },
+    "@opentelemetry/exporter-logs-otlp-http": {
+      "optional": true
+    },
+    "@opentelemetry/exporter-metrics-otlp-http": {
+      "optional": true
+    },
+    "@opentelemetry/exporter-trace-otlp-http": {
+      "optional": true
+    },
+    "@opentelemetry/instrumentation": {
+      "optional": true
+    },
+    "@opentelemetry/resources": {
+      "optional": true
+    },
+    "@opentelemetry/sdk-logs": {
+      "optional": true
+    },
+    "@opentelemetry/sdk-metrics": {
+      "optional": true
+    },
+    "@opentelemetry/sdk-node": {
+      "optional": true
+    },
+    "@opentelemetry/sdk-trace": {
+      "optional": true
+    },
+    "import-in-the-middle": {
       "optional": true
     }
   },
@@ -73,8 +125,22 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
     "@c9up/ream": "^0.2.29",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/context-async-hooks": "^3.1.1",
+    "@opentelemetry/core": "^3.1.1",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.301.2",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.301.2",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
+    "@opentelemetry/instrumentation": "^0.301.2",
+    "@opentelemetry/instrumentation-http": "^0.301.2",
+    "@opentelemetry/resources": "^3.1.1",
+    "@opentelemetry/sdk-logs": "^3.1.1",
+    "@opentelemetry/sdk-metrics": "^3.1.1",
+    "@opentelemetry/sdk-node": "^0.301.2",
+    "@opentelemetry/sdk-trace": "^3.1.1",
     "@types/node": "^22.20.1",
     "@vitest/coverage-v8": "4.1.12",
+    "import-in-the-middle": "^3.7.0",
     "typescript": "^6.0.3",
     "vitest": "4.1.12"
   },
@@ -122,8 +188,20 @@
         "import": "./dist/drivers/PrometheusDriver.js"
       },
       "./otel": {
-        "types": "./dist/drivers/OtelDriver.d.ts",
-        "import": "./dist/drivers/OtelDriver.js"
+        "types": "./dist/otel/main.d.ts",
+        "import": "./dist/otel/main.js"
+      },
+      "./otel/init": {
+        "types": "./dist/otel/init.d.ts",
+        "import": "./dist/otel/init.js"
+      },
+      "./otel/provider": {
+        "types": "./dist/otel/OtelProvider.d.ts",
+        "import": "./dist/otel/OtelProvider.js"
+      },
+      "./otel/middleware": {
+        "types": "./dist/otel/OtelMiddleware.d.ts",
+        "import": "./dist/otel/OtelMiddleware.js"
       },
       "./endpoint": {
         "types": "./dist/endpoint.d.ts",

@@ -1,18 +1,16 @@
 /**
  * Instrument contracts.
  *
- * The upstream closest to this is @adonisjs/otel (1.2.4): an OpenTelemetry
- * bootstrap — NodeSDK started before the app, OTLP destinations for traces,
- * metrics and logs, a router middleware naming spans after the route, an
- * exception hook and tracing helpers. It is a TRACING integration with no
- * instrument API of its own and no scrape endpoint; its metrics come from
- * the SDK's auto-instrumentation and leave by push. Parsec covers the
- * metrics side only, shaped like prom-client (instruments, labels, a
+ * The upstream is @adonisjs/otel (2.0.0): an OpenTelemetry bootstrap —
+ * NodeSDK started before the app, OTLP destinations for traces, metrics and
+ * logs, a middleware naming spans after the route, an exception hook and
+ * tracing helpers. Parsec ships that bootstrap as `@c9up/parsec/otel`
+ * (src/otel/), each deviation named where it is made. The upstream has
+ * no instrument API of its own and no scrape endpoint; this file is parsec's
+ * own metrics side, shaped like prom-client (instruments, labels, a
  * Prometheus exposition) and like the rest of the cohort (a driver contract
  * with pluggable backends, as echo, bay and eclipse have). An application
- * running the OpenTelemetry SDK hands its meter to the OTel driver. The
- * tracing bootstrap itself has no ream equivalent yet: a known gap, not a
- * parity claim.
+ * running the OpenTelemetry SDK hands its meter to the OTel driver.
  *
  * The three instrument types are the Prometheus/OpenTelemetry intersection.
  * Anything either can express beyond them (summaries, exemplars, exponential
