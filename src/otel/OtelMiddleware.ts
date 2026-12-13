@@ -12,6 +12,8 @@
  * the `traceparent` header, and closes it when the response is ready. When
  * something else already opened a span (an outer instrumentation, a test),
  * it only enriches that one, which is what the upstream middleware does.
+ * An ignored URL is never traced, outer span or not: upstream drops it in the
+ * HTTP instrumentation, before any span exists.
  *
  * Register it first among the SERVER middleware: router middleware never runs
  * for an unmatched request, and every middleware before it would run outside
@@ -144,15 +146,17 @@ export default class OtelMiddleware {
 	}
 
 	async handle(ctx: OtelHttpContext, next: Next): Promise<void> {
-		const active = trace.getActiveSpan();
-		if (active) return this.#enrich(ctx, next, active);
-
 		const method = ctx.request.method();
 		const path = ctx.request.url();
+		// Checked before the active span too: an excluded request must leave a
+		// span it does not own untouched.
 		if (this.#filter.shouldIgnore({ method, url: path })) {
 			await next();
 			return;
 		}
+
+		const active = trace.getActiveSpan();
+		if (active) return this.#enrich(ctx, next, active);
 
 		const parent = propagation.extract(ROOT_CONTEXT, ctx.request.headers());
 		const span = trace.getTracer(TRACER_NAME).startSpan(

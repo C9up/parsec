@@ -224,6 +224,18 @@ describe("OtelMiddleware in a real ream kernel", () => {
 		expect(done.kind).toBe(SpanKind.INTERNAL);
 		expect(done.attributes["http.route"]).toBe("/users/:id");
 	});
+
+	it("leaves an active span untouched for an ignored URL", async () => {
+		const request = kernelWith({ http: { ignoredUrls: ["/users/*"] } });
+		const response = await record("outer", () => request("/users/5"));
+		expect(response.status).toBe(200);
+		const done = only();
+		expect(done.name).toBe("outer");
+		expect(done.attributes).not.toHaveProperty("http.route");
+		expect(done.attributes).not.toHaveProperty("ream.route.name");
+		expect(done.attributes).not.toHaveProperty("http.response.status_code");
+		expect(done.attributes).not.toHaveProperty("user.id");
+	});
 });
 
 describe("OtelMiddleware on its own", () => {
