@@ -20,6 +20,14 @@
  * the trace. The route is read once the chain has run, because the server
  * tier runs before the router matches.
  *
+ * The method is bounded as the OpenTelemetry HTTP semantic conventions bound
+ * it: `http.request.method` is a known method or `_OTHER`, the span of an
+ * unknown one is named `HTTP`, and the original goes to
+ * `http.request.method_original`, capped. Upstream gets the same from the
+ * HTTP instrumentation, and its span name is bounded by Node's parser, which
+ * only accepts a fixed set of methods; ream's front end accepts any, so the
+ * middleware bounds it itself.
+ *
  * The middleware reads the context structurally, so parsec never imports
  * `@c9up/ream`.
  */
@@ -33,6 +41,7 @@ import {
 	SpanStatusCode,
 	trace,
 } from "@opentelemetry/api";
+import { knownMethod } from "../methods.js";
 import type {
 	OtelHttpConfig,
 	OtelUserContextConfig,
@@ -57,6 +66,31 @@ export interface OtelHttpContext {
 }
 
 type Next = () => Promise<void> | void;
+
+/** Longest `http.request.method_original` written: a real extension method is far shorter. */
+const METHOD_ORIGINAL_MAX = 64;
+
+/** The method as the span carries it, and its name prefix. */
+interface SpanMethod {
+	/** `http.request.method`: a known method, or `_OTHER`. */
+	attribute: string;
+	/** The span name prefix: the known method, or `HTTP`. */
+	name: string;
+	/** `http.request.method_original`, when it differs from the attribute. */
+	original?: string;
+}
+
+function spanMethod(raw: string): SpanMethod {
+	const known = knownMethod(raw);
+	const attribute = known ?? "_OTHER";
+	return {
+		attribute,
+		name: known ?? "HTTP",
+		...(raw !== attribute && {
+			original: raw.slice(0, METHOD_ORIGINAL_MAX),
+		}),
+	};
+}
 
 export interface OtelMiddlewareOptions {
 	userContext?: false | OtelUserContextConfig;
@@ -119,17 +153,17 @@ export default class OtelMiddleware {
 		}
 	}
 
-	#nameAfterRoute(ctx: OtelHttpContext, span: Span, method: string): void {
+	#nameAfterRoute(ctx: OtelHttpContext, span: Span, method: SpanMethod): void {
 		const pattern = ctx.route?.pattern;
 		if (pattern) {
-			span.updateName(`${method} ${pattern}`);
+			span.updateName(`${method.name} ${pattern}`);
 			span.setAttribute("http.route", pattern);
 		}
 		span.setAttribute("ream.route.name", ctx.route?.name ?? "unknown");
 	}
 
 	async #enrich(ctx: OtelHttpContext, next: Next, span: Span): Promise<void> {
-		const method = ctx.request.method();
+		const method = spanMethod(ctx.request.method());
 		// Known already when registered as router middleware.
 		if (ctx.route?.pattern) this.#nameAfterRoute(ctx, span, method);
 		await next();
@@ -159,11 +193,18 @@ export default class OtelMiddleware {
 		if (active) return this.#enrich(ctx, next, active);
 
 		const parent = propagation.extract(ROOT_CONTEXT, ctx.request.headers());
+		const { attribute, name, original } = spanMethod(method);
 		const span = trace.getTracer(TRACER_NAME).startSpan(
-			method,
+			name,
 			{
 				kind: SpanKind.SERVER,
-				attributes: { "http.request.method": method, "url.path": path },
+				attributes: {
+					"http.request.method": attribute,
+					...(original !== undefined && {
+						"http.request.method_original": original,
+					}),
+					"url.path": path,
+				},
 			},
 			parent,
 		);

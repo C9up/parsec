@@ -17,6 +17,7 @@
 
 import { E_PARSEC_NOT_BOOTED } from "./errors.js";
 import { MetricsManager } from "./MetricsManager.js";
+import { knownMethod } from "./methods.js";
 import type { Counter, Gauge, Histogram, Labels } from "./types.js";
 
 /** The container token `ParsecProvider` binds. */
@@ -51,32 +52,12 @@ export interface ReamContext {
 
 type ReamNext = () => Promise<void> | void;
 
-/**
- * The methods that may appear as a label.
- *
- * Anything else becomes `OTHER`. A method reaches this straight from the
- * wire, and while a server rejects most junk, the label set must be bounded
- * by THIS list rather than by trust in the parser — an unbounded method label
- * is one request away from an unbounded metric.
- */
-const METHODS = new Set([
-	"GET",
-	"HEAD",
-	"POST",
-	"PUT",
-	"PATCH",
-	"DELETE",
-	"OPTIONS",
-	"TRACE",
-	"CONNECT",
-]);
-
 /** The label for a request with no matched route. Never the path. */
 const UNMATCHED = "<unmatched>";
 
+/** The method label: a known method, anything else `OTHER`. */
 export function methodLabel(method: string): string {
-	const upper = method.toUpperCase();
-	return METHODS.has(upper) ? upper : "OTHER";
+	return knownMethod(method) ?? "OTHER";
 }
 
 /**

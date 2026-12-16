@@ -145,6 +145,44 @@ describe("OtelMiddleware in a real ream kernel", () => {
 		expect(done.events.map((event) => event.name)).toEqual(["exception"]);
 	});
 
+	it("bounds a client-chosen method in the span name and attributes", async () => {
+		const method = `X${"A".repeat(4000)}`;
+		const response = await kernelWith()("/nope", { method });
+		expect(response.status).toBe(404);
+		const done = only();
+		// OTel HTTP semantic conventions: unknown methods are `_OTHER`, and the
+		// span is then named `HTTP`; the original is kept, capped.
+		expect(done.name).toBe("HTTP");
+		expect(done.attributes["http.request.method"]).toBe("_OTHER");
+		const original = done.attributes["http.request.method_original"];
+		expect(typeof original).toBe("string");
+		expect(String(original).length).toBeLessThanOrEqual(64);
+		expect(method.startsWith(String(original))).toBe(true);
+	});
+
+	it("keeps a short extension method as method_original", async () => {
+		await kernelWith()("/users/1", { method: "PROPFIND" });
+		const done = only();
+		expect(done.name).toBe("HTTP");
+		expect(done.attributes["http.request.method"]).toBe("_OTHER");
+		expect(done.attributes["http.request.method_original"]).toBe("PROPFIND");
+	});
+
+	it("writes a known method upper-cased and keeps the original spelling", async () => {
+		await kernelWith()("/nope", { method: "get" });
+		const done = only();
+		expect(done.name).toBe("GET");
+		expect(done.attributes["http.request.method"]).toBe("GET");
+		expect(done.attributes["http.request.method_original"]).toBe("get");
+	});
+
+	it("sets no method_original for a canonical method", async () => {
+		await kernelWith()("/users/1");
+		expect(only().attributes).not.toHaveProperty(
+			"http.request.method_original",
+		);
+	});
+
 	it("marks a server-sent events response", async () => {
 		await kernelWith()("/events");
 		expect(only().attributes["http.connection_type"]).toBe("sse");
