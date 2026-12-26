@@ -18,7 +18,7 @@ deployment with no APM has no answer to "is it slow?" other than opening it.
 ```ts
 // config/metrics.ts
 import { defineConfig, drivers } from "@c9up/parsec"
-import env from "#start/env"
+import env from "#start/env.js"
 
 export default defineConfig({
   default: env.get("METRICS_EXPORTER", "prometheus"),

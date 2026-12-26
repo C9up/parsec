@@ -4,7 +4,7 @@ to: start/metrics.ts
 import router from '@c9up/ream/services/router'
 import metrics from '@c9up/parsec/services/main'
 import { metricsHandler } from '@c9up/parsec/endpoint'
-import env from '#start/env'
+import env from '#start/env.js'
 
 /**
  * The scrape endpoint, behind a bearer token. The handler refuses to build
