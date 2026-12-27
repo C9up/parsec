@@ -26,11 +26,10 @@ import {
 	declareInstrument,
 	histogramBuckets,
 	InstrumentRegistry,
-	normaliseLabels,
-	seriesKey,
 	startTimer,
 	timed,
 } from "../instrument.js";
+import { SeriesTable } from "../seriesTable.js";
 import type {
 	Collect,
 	Counter,
@@ -78,8 +77,7 @@ abstract class Instrument<S> {
 	readonly name: string;
 	readonly help: string;
 	readonly labelNames: readonly string[];
-	/** The series, keyed by {@link seriesKey}. */
-	protected readonly series = new Map<string, S>();
+	protected readonly series: SeriesTable<S>;
 	/** The `collect` option, bound to this instrument, run before each scrape. */
 	collector: (() => void | Promise<void>) | undefined;
 	readonly #maxSeries: number;
@@ -93,13 +91,9 @@ abstract class Instrument<S> {
 		this.name = declaration.name;
 		this.help = declaration.help;
 		this.labelNames = declaration.labelNames;
+		this.series = new SeriesTable(this.name, this.labelNames);
 		this.#maxSeries = maxSeries;
 		this.#onDropped = onDropped;
-	}
-
-	/** Every declared label present, each value a string; see {@link normaliseLabels}. */
-	protected normalise(labels: Labels | undefined): Record<string, string> {
-		return normaliseLabels(this.name, this.labelNames, labels);
 	}
 
 	/**
@@ -117,19 +111,8 @@ abstract class Instrument<S> {
 		return false;
 	}
 
-	/** The series for `labels`, normalised, and its key. */
-	protected locate(labels: Labels | undefined): {
-		key: string;
-		labels: Record<string, string>;
-		existing: S | undefined;
-	} {
-		const normalised = this.normalise(labels);
-		const key = seriesKey(this.labelNames, normalised);
-		return { key, labels: normalised, existing: this.series.get(key) };
-	}
-
 	remove(labels?: Labels): void {
-		this.series.delete(this.locate(labels).key);
+		this.series.remove(labels);
 	}
 
 	reset(): void {
@@ -152,17 +135,14 @@ class PromCounter extends Instrument<Series> implements Counter {
 
 	increment(value = 1, labels?: Labels): void {
 		assertMeasurement(this.name, value, true);
-		const found = this.locate(labels);
-		if (found.existing) {
-			found.existing.value += value;
+		const existing = this.series.get(labels);
+		if (existing) {
+			existing.value += value;
 			return;
 		}
 		if (!this.admits()) return;
-		this.series.set(found.key, {
-			labels: found.labels,
-			value,
-			text: undefined,
-		});
+		const normalised = this.series.normalise(labels);
+		this.series.add(normalised, { labels: normalised, value, text: undefined });
 	}
 
 	render(): string[] {
@@ -188,15 +168,12 @@ class PromGauge extends Instrument<Series> implements Gauge {
 	}
 
 	#at(labels: Labels | undefined): Series | undefined {
-		const found = this.locate(labels);
-		if (found.existing) return found.existing;
+		const existing = this.series.get(labels);
+		if (existing) return existing;
 		if (!this.admits()) return undefined;
-		const created: Series = {
-			labels: found.labels,
-			value: 0,
-			text: undefined,
-		};
-		this.series.set(found.key, created);
+		const normalised = this.series.normalise(labels);
+		const created: Series = { labels: normalised, value: 0, text: undefined };
+		this.series.add(normalised, created);
 		return created;
 	}
 
@@ -251,18 +228,18 @@ class PromHistogram extends Instrument<HistogramSeries> implements Histogram {
 
 	observe(value: number, labels?: Labels): void {
 		assertMeasurement(this.name, value, true);
-		const found = this.locate(labels);
-		let series = found.existing;
+		let series = this.series.get(labels);
 		if (!series) {
 			if (!this.admits()) return;
+			const normalised = this.series.normalise(labels);
 			series = {
-				labels: found.labels,
+				labels: normalised,
 				counts: new Array(this.#buckets.length).fill(0),
 				sum: 0,
 				count: 0,
 				text: undefined,
 			};
-			this.series.set(found.key, series);
+			this.series.add(normalised, series);
 		}
 		series.sum += value;
 		series.count += 1;
