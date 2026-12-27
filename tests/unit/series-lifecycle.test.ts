@@ -107,6 +107,45 @@ describe("PrometheusDriver: removing and resetting series", () => {
 	});
 });
 
+describe("PrometheusDriver: scraping the same series again", () => {
+	it("writes the new values under the same labels, and new series beside them", async () => {
+		const driver = new PrometheusDriver();
+		const labelNames = ["z", "a"];
+		const counter = driver.createCounter({ name: "c", help: "c", labelNames });
+		const histogram = driver.createHistogram({
+			name: "h",
+			help: "h",
+			labelNames,
+			buckets: [1, 2],
+		});
+		const labels = { z: 'q"', a: "1" };
+		const body = (n: number) =>
+			[
+				"# HELP c c",
+				"# TYPE c counter",
+				`c{a="1",z="q\\""} ${n}`,
+				"# HELP h h",
+				"# TYPE h histogram",
+				'h_bucket{a="1",le="1",z="q\\""} 0',
+				`h_bucket{a="1",le="2",z="q\\""} ${n}`,
+				`h_bucket{a="1",le="+Inf",z="q\\""} ${n}`,
+				`h_sum{a="1",z="q\\""} ${n * 1.5}`,
+				`h_count{a="1",z="q\\""} ${n}`,
+				"",
+			].join("\n");
+		for (const n of [1, 2, 3]) {
+			counter.increment(1, labels);
+			histogram.observe(1.5, labels);
+			expect(await driver.scrape()).toBe(body(n));
+		}
+		counter.remove(labels);
+		counter.increment(9, labels);
+		counter.increment(1, { a: "2" });
+		const after = await driver.scrape();
+		expect(after).toContain('c{a="1",z="q\\""} 9\nc{a="2",z=""} 1\n');
+	});
+});
+
 describe("PrometheusDriver: values computed at scrape", () => {
 	it("runs a gauge's collect before rendering, so the value is read rather than pushed", async () => {
 		const driver = new PrometheusDriver();

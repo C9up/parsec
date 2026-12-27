@@ -16,6 +16,7 @@ import { E_PARSEC_INVALID_NAME } from "./errors.js";
 
 const METRIC_NAME = /^[a-zA-Z_:][a-zA-Z0-9_:]*$/;
 const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const TO_ESCAPE = /[\\"\n]/;
 
 /** Validate a metric name, at declaration time. */
 export function assertMetricName(name: string): void {
@@ -59,6 +60,9 @@ export function assertLabelName(name: string): void {
  * which closes the label early and corrupts the rest of the line.
  */
 export function escapeLabelValue(value: string): string {
+	// Almost no value has anything to escape, and one search is cheaper than
+	// three.
+	if (!TO_ESCAPE.test(value)) return value;
 	return value
 		.replaceAll("\\", "\\\\")
 		.replaceAll('"', '\\"')
@@ -83,18 +87,45 @@ export function formatValue(value: number): string {
 	return String(value);
 }
 
+/**
+ * `a="1"` for every label, sorted by name so a series renders identically
+ * between scrapes regardless of the order labels happened to be written in —
+ * it makes a diff of two scrapes readable, and the tests deterministic.
+ */
+function sortedPairs(
+	labels: Readonly<Record<string, string>>,
+): { name: string; text: string }[] {
+	return Object.entries(labels)
+		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+		.map(([name, value]) => ({
+			name,
+			text: `${name}="${escapeLabelValue(value)}"`,
+		}));
+}
+
 /** Render `{a="1",b="2"}`, or an empty string when there are no labels. */
 export function formatLabels(labels: Readonly<Record<string, string>>): string {
-	const pairs = Object.entries(labels);
+	const pairs = sortedPairs(labels);
 	if (pairs.length === 0) return "";
-	// Sorted so a series renders identically between scrapes regardless of
-	// the order labels happened to be written in — it makes a diff of two
-	// scrapes readable, and the tests deterministic.
-	pairs.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-	const rendered = pairs
-		.map(([key, value]) => `${key}="${escapeLabelValue(value)}"`)
-		.join(",");
-	return `{${rendered}}`;
+	return `{${pairs.map((pair) => pair.text).join(",")}}`;
+}
+
+/**
+ * The labels of a histogram's bucket lines, cut where the bound goes:
+ * `{a="1",le="` and `",z="2"}`. The bound is the only part that differs from
+ * one bucket to the next, and `le` keeps its sorted place among the others.
+ */
+export function formatBucketLabels(labels: Readonly<Record<string, string>>): {
+	before: string;
+	after: string;
+} {
+	let before = "{";
+	let after = '"';
+	for (const { name, text } of sortedPairs(labels)) {
+		if (name < "le") before += `${text},`;
+		else after += `,${text}`;
+	}
+	return { before: `${before}le="`, after: `${after}}` };
 }
 
 /** One `# HELP` / `# TYPE` pair. */
@@ -106,11 +137,11 @@ export function formatMetadata(
 	return `# HELP ${name} ${escapeHelp(help)}\n# TYPE ${name} ${type}`;
 }
 
-/** One sample line. */
+/** One sample line; `labels` as {@link formatLabels} renders them. */
 export function formatSample(
 	name: string,
-	labels: Readonly<Record<string, string>>,
+	labels: string,
 	value: number,
 ): string {
-	return `${name}${formatLabels(labels)} ${formatValue(value)}`;
+	return `${name}${labels} ${formatValue(value)}`;
 }

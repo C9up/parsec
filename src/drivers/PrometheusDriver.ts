@@ -6,7 +6,13 @@
  * shut down.
  */
 
-import { formatMetadata, formatSample, formatValue } from "../exposition.js";
+import {
+	formatBucketLabels,
+	formatLabels,
+	formatMetadata,
+	formatSample,
+	formatValue,
+} from "../exposition.js";
 import {
 	assertCollect,
 	assertMeasurement,
@@ -42,6 +48,20 @@ import type {
 interface Series {
 	labels: Record<string, string>;
 	value: number;
+	/**
+	 * The labels as the scrape writes them. They never change, so they are
+	 * rendered at the first scrape that meets the series, then kept.
+	 */
+	text: string | undefined;
+}
+
+/** A histogram series' labels as the scrape writes them. */
+interface HistogramText {
+	/** On `_sum` and `_count`. */
+	labels: string;
+	/** On `_bucket`, around the bound. */
+	before: string;
+	after: string;
 }
 
 interface HistogramSeries {
@@ -50,6 +70,8 @@ interface HistogramSeries {
 	counts: number[];
 	sum: number;
 	count: number;
+	/** Rendered at the first scrape, then kept; see {@link Series.text}. */
+	text: HistogramText | undefined;
 }
 
 abstract class Instrument<S> {
@@ -136,14 +158,19 @@ class PromCounter extends Instrument<Series> implements Counter {
 			return;
 		}
 		if (!this.admits()) return;
-		this.series.set(found.key, { labels: found.labels, value });
+		this.series.set(found.key, {
+			labels: found.labels,
+			value,
+			text: undefined,
+		});
 	}
 
 	render(): string[] {
 		if (this.series.size === 0) return [];
 		const lines = [formatMetadata(this.name, "counter", this.help)];
 		for (const series of this.series.values()) {
-			lines.push(formatSample(this.name, series.labels, series.value));
+			series.text ??= formatLabels(series.labels);
+			lines.push(formatSample(this.name, series.text, series.value));
 		}
 		return lines;
 	}
@@ -164,7 +191,11 @@ class PromGauge extends Instrument<Series> implements Gauge {
 		const found = this.locate(labels);
 		if (found.existing) return found.existing;
 		if (!this.admits()) return undefined;
-		const created = { labels: found.labels, value: 0 };
+		const created: Series = {
+			labels: found.labels,
+			value: 0,
+			text: undefined,
+		};
 		this.series.set(found.key, created);
 		return created;
 	}
@@ -195,7 +226,8 @@ class PromGauge extends Instrument<Series> implements Gauge {
 		if (this.series.size === 0) return [];
 		const lines = [formatMetadata(this.name, "gauge", this.help)];
 		for (const series of this.series.values()) {
-			lines.push(formatSample(this.name, series.labels, series.value));
+			series.text ??= formatLabels(series.labels);
+			lines.push(formatSample(this.name, series.text, series.value));
 		}
 		return lines;
 	}
@@ -203,6 +235,8 @@ class PromGauge extends Instrument<Series> implements Gauge {
 
 class PromHistogram extends Instrument<HistogramSeries> implements Histogram {
 	readonly #buckets: readonly number[];
+	/** Each bound as `le` spells it. */
+	readonly #bounds: readonly string[];
 
 	constructor(
 		declaration: Declaration,
@@ -212,6 +246,7 @@ class PromHistogram extends Instrument<HistogramSeries> implements Histogram {
 	) {
 		super(declaration, maxSeries, onDropped);
 		this.#buckets = buckets;
+		this.#bounds = buckets.map(formatValue);
 	}
 
 	observe(value: number, labels?: Labels): void {
@@ -225,6 +260,7 @@ class PromHistogram extends Instrument<HistogramSeries> implements Histogram {
 				counts: new Array(this.#buckets.length).fill(0),
 				sum: 0,
 				count: 0,
+				text: undefined,
 			};
 			this.series.set(found.key, series);
 		}
@@ -256,30 +292,22 @@ class PromHistogram extends Instrument<HistogramSeries> implements Histogram {
 		if (this.series.size === 0) return [];
 		const lines = [formatMetadata(this.name, "histogram", this.help)];
 		for (const series of this.series.values()) {
+			series.text ??= {
+				labels: formatLabels(series.labels),
+				...formatBucketLabels(series.labels),
+			};
+			const { labels, before, after } = series.text;
+			const bucket = `${this.name}_bucket${before}`;
 			let cumulative = 0;
-			this.#buckets.forEach((bound, i) => {
+			for (let i = 0; i < this.#bounds.length; i++) {
 				cumulative += series.counts[i] ?? 0;
-				lines.push(
-					formatSample(
-						`${this.name}_bucket`,
-						{ ...series.labels, le: formatValue(bound) },
-						cumulative,
-					),
-				);
-			});
+				lines.push(`${bucket}${this.#bounds[i]}${after} ${cumulative}`);
+			}
 			// The +Inf bucket is mandatory and equals the total count — an
 			// observation above every bound lands only here.
-			lines.push(
-				formatSample(
-					`${this.name}_bucket`,
-					{ ...series.labels, le: "+Inf" },
-					series.count,
-				),
-			);
-			lines.push(formatSample(`${this.name}_sum`, series.labels, series.sum));
-			lines.push(
-				formatSample(`${this.name}_count`, series.labels, series.count),
-			);
+			lines.push(`${bucket}+Inf${after} ${series.count}`);
+			lines.push(formatSample(`${this.name}_sum`, labels, series.sum));
+			lines.push(formatSample(`${this.name}_count`, labels, series.count));
 		}
 		return lines;
 	}

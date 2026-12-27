@@ -4,6 +4,7 @@ import {
 	assertMetricName,
 	escapeHelp,
 	escapeLabelValue,
+	formatBucketLabels,
 	formatLabels,
 	formatValue,
 } from "../../src/exposition.js";
@@ -54,5 +55,22 @@ describe("exposition format", () => {
 	it("sorts labels so two scrapes of the same state render identically", () => {
 		expect(formatLabels({ b: "2", a: "1" })).toBe('{a="1",b="2"}');
 		expect(formatLabels({})).toBe("");
+	});
+
+	it("cuts bucket labels where the bound goes, at its sorted place", () => {
+		const around = (labels: Record<string, string>) => {
+			const { before, after } = formatBucketLabels(labels);
+			return `${before}0.5${after}`;
+		};
+		expect(around({})).toBe('{le="0.5"}');
+		const sets: Record<string, string>[] = [
+			{ a: "1" },
+			{ z: "1" },
+			{ z: "2", a: '"\\\n' },
+			{ le_: "1", l: "2", LE: "3", route: "4" },
+		];
+		for (const labels of sets) {
+			expect(around(labels)).toBe(formatLabels({ ...labels, le: "0.5" }));
+		}
 	});
 });
